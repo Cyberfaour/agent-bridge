@@ -107,6 +107,8 @@ try {
   assert.ok(event.message.content.includes('Agent Bridge peer note') && event.message.content.includes(sent.id));
   assert.ok(line.includes(sent.id) && !line.includes('never-run') && !line.includes(token));
   assert.equal(trailing, '');
+  // The listener records the result just after we receive the bytes.
+  for (let i = 0; i < 50 && (await call(codex, 'message_status', { id: sent.id })).notification === 'attempted'; i++) await sleep(100);
   assert.equal((await call(codex, 'message_status', { id: sent.id })).notification, 'socket-written');
   assert.equal((await call(codex, 'message_status', { id: sent.id })).readAt, null);
   await call(other, 'read_message', { id: sent.id }, /unavailable/);
@@ -116,6 +118,19 @@ try {
   assert.ok((await call(codex, 'message_status', { id: sent.id })).readAt);
   assert.deepEqual(await call(claude, 'inbox'), []);
   ok('authenticated Claude notice, Unicode text, correct recipient and separate read receipt');
+
+  // On Windows a file can't be replaced while another process reads it. Checking the status of a
+  // note at the wrong moment used to stop the listener for good.
+  for (let i = 0; i < 12; i++) {
+    const { id } = await call(codex, 'send_message', { to: 'stores', message: 'busy ' + i });
+    const deadline = Date.now() + 8000;
+    let state;
+    do state = (await call(codex, 'message_status', { id })).notification; while (state !== 'socket-written' && Date.now() < deadline);
+    assert.equal(state, 'socket-written');
+    cli(claudeEnv, ['read', '--as', 'claude', '--id', id]);
+  }
+  ok('the listener survives status checks at any moment');
+  notices.length = 1;
 
   const reply = cli(claudeEnv, ['reply', '--as', 'claude', '--id', sent.id], message);
   assert.equal(reply.notification, 'queued');

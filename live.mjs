@@ -12,14 +12,29 @@ const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const alias = /^[a-z][a-z0-9_-]{0,47}$/;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const exists = (file) => fs.existsSync(file);
+// Windows refuses to replace or open a file for the moment another process is using it.
+function patiently(action) {
+  for (let i = 0; ; i++) {
+    try { return action(); }
+    catch (e) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(e.code) || i >= 60) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.random() * 30);
+    }
+  }
+}
 function load(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+  const text = () => {
+    const s = fs.readFileSync(file, 'utf8');
+    if (!s) throw Object.assign(Error('Empty file: ' + file), { code: 'EBUSY' }); // created, not yet written
+    return s;
+  };
+  try { return JSON.parse(patiently(text)); }
   catch (e) { if (e.code === 'ENOENT') return null; throw e; }
 }
 function save(file, data) {
   const tmp = file + '.' + randomUUID() + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600, flag: 'wx' });
-  try { fs.renameSync(tmp, file); } finally { fs.rmSync(tmp, { force: true }); }
+  try { patiently(() => fs.renameSync(tmp, file)); } finally { fs.rmSync(tmp, { force: true }); }
 }
 function requireId(id) {
   if (typeof id !== 'string' || !UUID.test(id)) throw Error('A valid message UUID is required.');
