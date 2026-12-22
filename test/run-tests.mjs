@@ -14,7 +14,8 @@ const bridge = path.resolve(here, '..', 'agent-bridge.mjs');
 const fakeCodex = path.join(here, 'fake-codex.mjs');
 const fakeClaude = path.join(here, 'fake-claude.mjs');
 
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-bridge-test-'));
+// realpath: macOS's temp folder is a symlink, and child processes report the resolved path.
+const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agent-bridge-test-')));
 const project = path.join(work, 'my project'); // a space in the path on purpose
 const stateDir = path.join(work, 'state');
 const logFile = path.join(work, 'calls.jsonl');
