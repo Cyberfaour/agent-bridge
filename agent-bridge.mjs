@@ -18,6 +18,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { commands, liveCli, liveTools, liveProject } from './live.mjs';
+import { watch } from './watch.mjs';
 
 const VERSION = '0.2.0';
 const NAMES = { claude: 'Claude', codex: 'Codex' };
@@ -899,6 +900,7 @@ const USAGE = `agent-bridge ${VERSION}: lets Claude Code and Codex talk to each 
   node agent-bridge.mjs --as claude          MCP server for Claude Code (adds ask_codex)
   node agent-bridge.mjs --as codex           MCP server for Codex (adds ask_claude)
   node agent-bridge.mjs doctor [--dry-run]   check both CLIs; --dry-run skips the live test
+  node agent-bridge.mjs watch [--cwd PROJECT] [--last 20] [--only NAME] [--once]   follow the messages yourself
   node agent-bridge.mjs join --as codex --name NAME
   node agent-bridge.mjs listen --as claude --name NAME   (from a background Claude Bash task)
   node agent-bridge.mjs sessions|inbox|leave --as ROLE
@@ -912,6 +914,9 @@ See README.md for setup and settings.`;
 const argv = process.argv.slice(2);
 if (Object.hasOwn(commands, argv[0])) {
   try { await liveCli(argv, invokeLive); }
+  catch (e) { console.error(e.message); process.exitCode = 1; }
+} else if (argv[0] === 'watch') {
+  try { watch(argv.slice(1), { alive: isAlive }); }
   catch (e) { console.error(e.message); process.exitCode = 1; }
 } else if (argv[0] === 'doctor') {
   doctor(argv.slice(1)).then((code) => process.exit(code), (e) => { console.error(e); process.exit(1); });

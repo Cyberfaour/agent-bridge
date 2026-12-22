@@ -4,8 +4,11 @@ Let Claude Code and OpenAI Codex work on the same project as colleagues instead 
 
 - **Live messages between running sessions.** Each agent session takes a name (`integration`, `stores`, ...). Either side can send a short note to a named session, read its inbox and reply. Notes have IDs and delivery receipts, so "did they see it?" has an answer.
 - **Independent reviews.** Either agent can ask the other for a second opinion in a named thread: *"Ask Codex to review my uncommitted changes."* The consulted agent is read-only by default, can't call back, and every exchange is saved as a readable transcript.
+- **You can watch.** `watch` follows both kinds of exchange in a terminal while the agents work. See [Watch the messages yourself](#watch-the-messages-yourself).
 
-The bridge is a single Node.js MCP server and CLI with no third-party dependencies. Keep `agent-bridge.mjs` and `live.mjs` together. See [examples/review-thread.md](examples/review-thread.md) for what a review conversation looks like.
+![Terminal running "agent-bridge.mjs watch": notes between a Claude session named limiter and Codex and Claude sessions named api and docs](docs/watch-sessions.png)
+
+The bridge is a single Node.js MCP server and CLI with no third-party dependencies. Keep `agent-bridge.mjs`, `live.mjs` and `watch.mjs` together. See [examples/review-thread.md](examples/review-thread.md) for what a review conversation looks like.
 
 > Independent project. Not affiliated with or endorsed by Anthropic or OpenAI. "Claude" and "Codex" are their respective owners' trademarks.
 
@@ -135,6 +138,27 @@ The review tools run a separate headless agent in the project folder. Each named
 - The other Claude starts with `--strict-mcp-config`, so it loads no MCP servers (including this one).
 - `.agent-chat/` contains a `.gitignore`, so transcripts aren't committed. Delete that file if you want to commit them.
 
+## Watch the messages yourself
+
+Run this in any terminal. It shows recent notes between live sessions, then prints new notes and new review text within about a second:
+
+```powershell
+node C:\tools\agent-bridge\agent-bridge.mjs watch --cwd C:\projects\example
+```
+
+![The same command showing a review: Claude's request to Codex, then Codex's reply](docs/watch-review.png)
+
+| Option | Effect |
+|---|---|
+| `--cwd` | The shared project root. Defaults to the current folder. |
+| `--last 50` | How many earlier notes to show first. Default 20. |
+| `--only stores` | Only notes to or from that session name. Review text is still shown. |
+| `--once` | Print the notes and stop instead of following. |
+
+Watching is read-only: it does not mark notes as read, and the agents can't tell you're watching. You see whole messages, so a review reply appears when the other agent has finished it. Set `NO_COLOR=1` to turn colors off.
+
+The screenshots use invented messages. Real notes can contain project details, so check yours before sharing one.
+
 ## Settings
 
 Set these as environment variables on the MCP server:
@@ -183,6 +207,6 @@ In Codex, add `env = { AGENT_BRIDGE_MAX_TURNS = "20" }` to the `[mcp_servers.age
 npm test
 ```
 
-The live tests exercise both CLI and MCP with a local test socket and a fake queue. They check isolation, expiry, claim conflicts, notification failures, replies and receipts. The review tests use stand-in `codex` and `claude` programs (`test/fake-*.mjs`), so they need no accounts and cost nothing. They cover session resume, separate threads, read-only and write flags, the turn limit, timeouts, cancellation, progress updates, busy threads, refused call-backs, error reporting, shell metacharacters, and Windows `.cmd` wrappers.
+The watch tests check ordering, filters, live updates, and that watching writes nothing. The live tests exercise both CLI and MCP with a local test socket and a fake queue. They check isolation, expiry, claim conflicts, notification failures, replies and receipts. The review tests use stand-in `codex` and `claude` programs (`test/fake-*.mjs`), so they need no accounts and cost nothing. They cover session resume, separate threads, read-only and write flags, the turn limit, timeouts, cancellation, progress updates, busy threads, refused call-backs, error reporting, shell metacharacters, and Windows `.cmd` wrappers.
 
 The command-line flags come from the Codex and Claude Code docs and Codex's source as of December 2026. Run `doctor` after updating either CLI to confirm they still match.

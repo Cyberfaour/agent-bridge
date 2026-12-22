@@ -112,14 +112,19 @@ export async function liveCli(argv, invoke) {
   console.log(JSON.stringify(result));
 }
 
-// One private directory per canonical project path. Pass the same --cwd from
-// separate worktrees. Names are only conveniences. Replies pin the original IDs.
-export function liveProject(cwd, { queueCodex, script, depth, alive }) {
+// One private directory per canonical project path.
+export function projectDir(cwd) {
   const root = fs.realpathSync.native(cwd);
   const key = digest(process.platform === 'win32' ? root.toLowerCase() : root);
   const home = process.env.AGENT_BRIDGE_HOME || path.join(os.homedir(), '.agent-bridge');
   if (!path.isAbsolute(home)) throw Error('AGENT_BRIDGE_HOME must be absolute.');
-  const dir = path.join(home, 'live', key);
+  return { root, dir: path.join(home, 'live', key) };
+}
+
+// Pass the same --cwd from separate worktrees. Names are only conveniences.
+// Replies pin the original IDs.
+export function liveProject(cwd, { queueCodex, script, depth, alive }) {
+  const { root, dir } = projectDir(cwd);
   const registry = path.join(dir, 'sessions.json');
   const file = (id, type) => path.join(dir, requireId(id) + '.' + type);
   const active = () => (load(registry) ?? []).filter(r => r.until > Date.now() &&

@@ -9,11 +9,12 @@
   "files": [
     "agent-bridge.mjs",
     "live.mjs",
+    "watch.mjs",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node test/run-tests.mjs && node test/live-tests.mjs",
+    "test": "node test/run-tests.mjs && node test/live-tests.mjs && node test/watch-tests.mjs",
     "doctor": "node agent-bridge.mjs doctor"
   },
   "keywords": [
