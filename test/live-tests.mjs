@@ -105,7 +105,7 @@ try {
   assert.equal(event.type, 'user');
   assert.equal(event.message.role, 'user');
   assert.ok(event.message.content.includes('Agent Bridge peer note') && event.message.content.includes(sent.id));
-  assert.ok(line.includes(sent.id) && !line.includes('private') && !line.includes(token));
+  assert.ok(line.includes(sent.id) && !line.includes('never-run') && !line.includes(token));
   assert.equal(trailing, '');
   assert.equal((await call(codex, 'message_status', { id: sent.id })).notification, 'socket-written');
   assert.equal((await call(codex, 'message_status', { id: sent.id })).readAt, null);
@@ -122,7 +122,7 @@ try {
   const [args] = queueCalls();
   assert.deepEqual(args.slice(0, 4), ['queue', '--thread', codexId, '--message']);
   assert.equal(args.length, 5);
-  assert.ok(args[4].includes(reply.id) && !args[4].includes('private'));
+  assert.ok(args[4].includes(reply.id) && !args[4].includes('never-run'));
   assert.equal((await call(codex, 'read_message', { id: reply.id })).replyTo, sent.id);
   assert.deepEqual(await call(codex, 'wait_message', { seconds: 1 }), []);
   assert.equal(notices.length, 1);
