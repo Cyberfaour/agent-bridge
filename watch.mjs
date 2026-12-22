@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectDir } from './live.mjs';
+import { resourceProject } from './resources.mjs';
 
 const COLORS = { claude: '33', codex: '36' };
 
@@ -78,15 +79,33 @@ export function watch(argv, { alive, out = process.stdout, env = process.env }) 
     }
   }
 
+  const registered = () => (load(path.join(dir, 'sessions.json')) ?? [])
+    .filter(s => s.until > Date.now() && (s.as === 'codex' || alive(s.pid)));
+  const shared = resourceProject(root, { alive, nameOf: (as, id) => registered().find(s => s.as === as && s.id === id)?.name });
+  const person = p => (p.agent ? who({ name: p.name, as: p.agent }) : clean(p.name)) + (p.reason ? paint('2', ` "${clean(p.reason)}"`) : '');
+  const states = new Map();
+  function changedResources() {
+    const lines = [];
+    let resources;
+    try { ({ resources } = shared.list()); } catch { return lines; }
+    for (const r of resources) {
+      const text = (r.heldBy.length ? 'held by ' + r.heldBy.map(person).join(', ') : 'free')
+        + (r.waiting.length ? '; waiting: ' + r.waiting.map(person).join(', ') : '');
+      if (states.get(r.name) !== text) lines.push(`${paint('35', `[resource: ${r.name}]`)} ${text}`);
+      states.set(r.name, text);
+    }
+    return lines;
+  }
+
   const history = newNotes();
   newReviewText(false);
   const shown = last ? history.slice(-last) : [];
-  const sessions = (load(path.join(dir, 'sessions.json')) ?? [])
-    .filter(s => s.until > Date.now() && (s.as === 'codex' || alive(s.pid)));
+  const sessions = registered();
   print('agent-bridge messages for ' + root);
   print(`${history.length} saved note(s)${only ? ` involving "${clean(only)}"` : ''}, showing the last ${shown.length}`);
   print('Registered sessions: ' + (sessions.length ? sessions.map(who).join(', ') : 'none'));
   if (offsets.size) print('Review threads: ' + [...offsets.keys()].map(name => clean(name.slice(0, -3))).join(', '));
+  changedResources().forEach(print);
   shown.forEach(printNote);
   if (once) return;
 
@@ -94,5 +113,6 @@ export function watch(argv, { alive, out = process.stdout, env = process.env }) 
   setInterval(() => {
     newNotes().forEach(printNote);
     newReviewText(true);
+    for (const line of changedResources()) print(`\n${paint('2', new Date().toLocaleString('sv-SE'))}  ${line}`);
   }, 1000);
 }

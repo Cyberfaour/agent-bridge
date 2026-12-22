@@ -13,7 +13,7 @@ const alias = /^[a-z][a-z0-9_-]{0,47}$/;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const exists = (file) => fs.existsSync(file);
 // Windows refuses to replace or open a file for the moment another process is using it.
-function patiently(action) {
+export function patiently(action) {
   for (let i = 0; ; i++) {
     try { return action(); }
     catch (e) {
@@ -45,7 +45,7 @@ function checkedName(name) {
   return name;
 }
 
-function identity(as) {
+export function identity(as) {
   if (as === 'codex') {
     const id = process.env.CODEX_THREAD_ID;
     if (!UUID.test(id)) throw Error('Run this command in the target Codex thread shell (CODEX_THREAD_ID required).');
@@ -133,7 +133,7 @@ export function projectDir(cwd) {
   const key = digest(process.platform === 'win32' ? root.toLowerCase() : root);
   const home = process.env.AGENT_BRIDGE_HOME || path.join(os.homedir(), '.agent-bridge');
   if (!path.isAbsolute(home)) throw Error('AGENT_BRIDGE_HOME must be absolute.');
-  return { root, dir: path.join(home, 'live', key) };
+  return { root, home, dir: path.join(home, 'live', key) };
 }
 
 // Pass the same --cwd from separate worktrees. Names are only conveniences.
@@ -279,5 +279,6 @@ export function liveProject(cwd, { queueCodex, script, depth, alive }) {
     }
     return detail(m);
   }
-  return { invoke, hasPeer: peer => active().some(r => r.as === peer) };
+  const nameOf = (as, id) => active().find(r => r.as === as && r.id === id)?.name ?? null;
+  return { invoke, nameOf, hasPeer: peer => active().some(r => r.as === peer) };
 }

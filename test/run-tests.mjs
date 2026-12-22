@@ -74,6 +74,7 @@ await test('initialize and tools/list', () => withBridge('claude', {}, async (c)
   assert.deepEqual(tools.map((t) => t.name), [
     'ask_codex', 'list_threads', 'read_thread', 'list_sessions', 'join_session', 'leave_session',
     'send_message', 'reply_message', 'inbox', 'wait_message', 'read_message', 'message_status',
+    'acquire_resource', 'release_resource', 'renew_lease', 'list_resources',
   ]);
   assert.deepEqual(tools[0].inputSchema.required, ['message']);
 }));

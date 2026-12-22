@@ -1,6 +1,6 @@
 {
   "name": "agent-peer-bridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "MCP server and CLI that lets Claude Code and OpenAI Codex message each other's live sessions and review each other's work",
   "type": "module",
   "bin": {
@@ -9,12 +9,13 @@
   "files": [
     "agent-bridge.mjs",
     "live.mjs",
+    "resources.mjs",
     "watch.mjs",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node test/run-tests.mjs && node test/live-tests.mjs && node test/watch-tests.mjs",
+    "test": "node test/run-tests.mjs && node test/live-tests.mjs && node test/watch-tests.mjs && node test/resource-tests.mjs",
     "doctor": "node agent-bridge.mjs doctor"
   },
   "keywords": [

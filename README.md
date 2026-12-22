@@ -4,11 +4,12 @@ Let Claude Code and OpenAI Codex work on the same project as colleagues instead 
 
 - **Live messages between running sessions.** Each agent session takes a name (`integration`, `stores`, ...). Either side can send a short note to a named session, read its inbox and reply. Notes have IDs and delivery receipts, so "did they see it?" has an answer.
 - **Independent reviews.** Either agent can ask the other for a second opinion in a named thread: *"Ask Codex to review my uncommitted changes."* The consulted agent is read-only by default, can't call back, and every exchange is saved as a readable transcript.
+- **Shared resources.** Sessions take turns on a build slot or a test database instead of negotiating it in messages. See [Share a build slot or a database](#share-a-build-slot-or-a-database).
 - **You can watch.** `watch` follows both kinds of exchange in a terminal while the agents work. See [Watch the messages yourself](#watch-the-messages-yourself).
 
 ![Terminal running "agent-bridge.mjs watch": notes between a Claude session named limiter and Codex and Claude sessions named api and docs](docs/watch-sessions.png)
 
-The bridge is a single Node.js MCP server and CLI with no third-party dependencies. Keep `agent-bridge.mjs`, `live.mjs` and `watch.mjs` together. See [examples/review-thread.md](examples/review-thread.md) for what a review conversation looks like.
+The bridge is a single Node.js MCP server and CLI with no third-party dependencies. Keep `agent-bridge.mjs`, `live.mjs`, `resources.mjs` and `watch.mjs` together. See [examples/review-thread.md](examples/review-thread.md) for what a review conversation looks like.
 
 > Independent project. Not affiliated with or endorsed by Anthropic or OpenAI. "Claude" and "Codex" are their respective owners' trademarks.
 
@@ -16,6 +17,7 @@ The bridge is a single Node.js MCP server and CLI with no third-party dependenci
 
 - **Not a security boundary.** Everything runs as you, on your machine. Any program running under your account can read the mailbox and transcripts.
 - **Not an orchestrator.** Nothing is started or resumed automatically by a live note. Each agent decides what to do with what it reads, and notes from the other agent never count as your approval.
+- **Not an enforced lock.** A reservation only holds back sessions and scripts that ask for it. Put `run` in your build script to make asking automatic.
 - **Not private storage.** Notes and transcripts are plain text on disk. Don't put secrets in them.
 - **Not stable against CLI changes.** It drives both CLIs through their documented flags and Claude Code's session inbox, which can change between versions. Run `doctor` after updating either CLI.
 
@@ -114,6 +116,55 @@ Live notes are peer input. They cannot grant user approval, change tool permissi
 
 Live notes, addresses and receipts stay in `~/.agent-bridge/live/<project-hash>/` outside the checkout by default. They are plaintext and remain after a binding expires. Avoid secrets, use a private user directory, and follow your retention policy. The bridge never stores the Claude socket token or passes it to a review process. The native notification contains a retrieval command and message ID. The message body stays off the command line. No new network listener is exposed.
 
+## Share a build slot or a database
+
+Resources are just names you agree on, such as `build` or `test-db`. The first use of a name creates it.
+
+**Best: wrap the command.** `run` waits its turn, holds the resource while the command runs, and gives it back however the command ends. It works from any shell, with or without an agent, so it can go straight into a build script:
+
+```powershell
+node C:\tools\agent-bridge\agent-bridge.mjs run --resource build --cwd C:\projects\example -- npm run build
+```
+
+The exit code is the command's own. With `--wait 600` it gives up after 600 seconds, exits with 75 and doesn't run the command. A `run` inside another `run`, or inside a session that already holds the same resource, goes ahead without waiting for itself. The command starts without a shell; for pipes or `&&`, name one: `-- bash -c "..."`.
+
+**For work that spans several steps,** an agent reserves and releases by itself:
+
+| MCP tool | CLI | Effect |
+|---|---|---|
+| `acquire_resource` | `acquire --resource NAME` | Reserves it, or joins the queue. Only `held` means go ahead. The CLI exits with 75 while queued. |
+| `renew_lease` | `renew --resource NAME` | Extends the lease, counted from now. Fails if it already ran out. |
+| `release_resource` | `release --resource NAME` | Gives it up, or leaves the queue. |
+| `list_resources` | `resources` | Who holds what and why, who is waiting, and free disk space. |
+
+The CLI commands other than `run` and `resources` also need `--as claude` or `--as codex`, from that session's own shell. Options for `acquire` and `run`:
+
+| Option | Effect |
+|---|---|
+| `--shared` | Can overlap with other shared holders, for example several readers of one database. Default is exclusive. |
+| `--wait 60` | Seconds to wait for a turn. `acquire` allows up to 120 and keeps the place in the queue afterwards. `run` waits as long as it takes unless you set this. |
+| `--minutes 30` | Lease length, up to 480 (`acquire` and `renew`). `run` renews by itself. |
+| `--priority high` | `low`, `normal` or `high`. First come, first served within each. A steady stream of `high` can hold back the rest. |
+| `--min-free-gb 10` | Refuses if the project's drive has less space than this. |
+| `--reason "..."` | Shown to the others. |
+
+How it behaves:
+
+- **Names belong to the project.** Everyone passes the same `--cwd`, as for messages. A name starting with `machine:`, such as `machine:build`, is shared with every project on this computer.
+- **Nothing stays locked forever.** A lease ends when its time is up, and a `run` lease ends with its process. The next in line then gets it. A session that isn't waiting in a call gets a live note, if both sessions are registered, and has 5 minutes to confirm before the turn passes on.
+- **Circles are refused.** If waiting would leave sessions waiting for each other, the request fails and names who holds what.
+- **A lease is a promise, not a guard.** When a lease runs out, or the computer sleeps through it, the old holder may still be working. Use `run` or renew in time.
+- **One session is one holder.** Subagents of a session count as that session. Use `run` to make them take turns too.
+- **Choose one way per task.** If a session reserved `build` through MCP, `run` can't always tell that it belongs to the same session and may wait for it.
+
+To take a resource away from a session that is stuck, run this yourself in a normal terminal. It refuses to run in an agent's shell:
+
+```powershell
+node C:\tools\agent-bridge\agent-bridge.mjs release --resource build --force --cwd C:\projects\example
+```
+
+The state is kept in `~/.agent-bridge/resources/`, as plain text like the notes.
+
 ## Independent reviews
 
 The review tools run a separate headless agent in the project folder. Each named thread has its own saved session and a readable transcript. When a live peer is registered, the bridge requires `independent: true` for a separate review. Use live messages for ownership, sequencing and handoffs.
@@ -140,7 +191,7 @@ The review tools run a separate headless agent in the project folder. Each named
 
 ## Watch the messages yourself
 
-Run this in any terminal. It shows recent notes between live sessions, then prints new notes and new review text within about a second:
+Run this in any terminal. It shows who holds which resource and recent notes between live sessions, then prints changes, new notes and new review text within about a second:
 
 ```powershell
 node C:\tools\agent-bridge\agent-bridge.mjs watch --cwd C:\projects\example
@@ -152,7 +203,7 @@ node C:\tools\agent-bridge\agent-bridge.mjs watch --cwd C:\projects\example
 |---|---|
 | `--cwd` | The shared project root. Defaults to the current folder. |
 | `--last 50` | How many earlier notes to show first. Default 20. |
-| `--only stores` | Only notes to or from that session name. Review text is still shown. |
+| `--only stores` | Only notes to or from that session name. Reviews and resources are still shown. |
 | `--once` | Print the notes and stop instead of following. |
 
 Watching is read-only: it does not mark notes as read, and the agents can't tell you're watching. You see whole messages, so a review reply appears when the other agent has finished it. Set `NO_COLOR=1` to turn colors off.
@@ -166,6 +217,7 @@ Set these as environment variables on the MCP server:
 | Variable | Default | Meaning |
 |---|---|---|
 | `AGENT_BRIDGE_HOME` | `~/.agent-bridge` | Private absolute directory shared by the participating local sessions for live routing |
+| `AGENT_BRIDGE_LOW_DISK_GB` | `10` | Below this, `list_resources` reports disk space as low |
 | `AGENT_BRIDGE_MAX_TURNS` | `12` | Turns per thread |
 | `AGENT_BRIDGE_TIMEOUT_SEC` | `900` | Longest wait for one reply |
 | `AGENT_BRIDGE_ALLOW_WRITE` | off | `1` lets the asking agent request `mode: "write"` |
@@ -207,6 +259,6 @@ In Codex, add `env = { AGENT_BRIDGE_MAX_TURNS = "20" }` to the `[mcp_servers.age
 npm test
 ```
 
-The watch tests check ordering, filters, live updates, and that watching writes nothing. The live tests exercise both CLI and MCP with a local test socket and a fake queue. They check isolation, expiry, claim conflicts, notification failures, replies and receipts. The review tests use stand-in `codex` and `claude` programs (`test/fake-*.mjs`), so they need no accounts and cost nothing. They cover session resume, separate threads, read-only and write flags, the turn limit, timeouts, cancellation, progress updates, busy threads, refused call-backs, error reporting, shell metacharacters, and Windows `.cmd` wrappers.
+The resource tests run many processes against each other and check turns, queues, expiry, crashes, circles and cancelled waits. The watch tests check ordering, filters, live updates, and that watching writes nothing. The live tests exercise both CLI and MCP with a local test socket and a fake queue. They check isolation, expiry, claim conflicts, notification failures, replies and receipts. The review tests use stand-in `codex` and `claude` programs (`test/fake-*.mjs`), so they need no accounts and cost nothing. They cover session resume, separate threads, read-only and write flags, the turn limit, timeouts, cancellation, progress updates, busy threads, refused call-backs, error reporting, shell metacharacters, and Windows `.cmd` wrappers.
 
 The command-line flags come from the Codex and Claude Code docs and Codex's source as of December 2026. Run `doctor` after updating either CLI to confirm they still match.
